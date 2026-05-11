@@ -117,6 +117,15 @@ def delete_user(user_id: int, db: Session = Depends(database.get_db)):
     db.commit()
     return {"message": "User deleted"}
 
+@app.post("/api/users/reset-password")
+def reset_password(email: str = Form(...), new_password: str = Form(...), db: Session = Depends(database.get_db)):
+    user = db.query(models.User).filter(models.User.email == email).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Email not found")
+    user.password = new_password
+    db.commit()
+    return {"message": "Password reset successful"}
+
 
 # ── DEPARTMENTS ───────────────────────────────────────────────────
 

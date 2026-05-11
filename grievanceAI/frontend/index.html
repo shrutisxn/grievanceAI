@@ -181,6 +181,9 @@
       <div class="form-group">
         <label>Password</label>
         <input type="password" id="password" placeholder="Enter your password" />
+        <div style="text-align: right; margin-top: 8px;">
+          <a href="#" onclick="showResetPassword()" style="color: var(--accent); font-size: 0.8rem; text-decoration: none;">Forgot Password?</a>
+        </div>
       </div>
 
       <button class="btn" id="loginBtn" onclick="doLogin()">
@@ -263,6 +266,53 @@
     }
 
     document.addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+
+    function showResetPassword() {
+      const card = document.querySelector('.card');
+      card.innerHTML = `
+        <h2>Reset Password</h2>
+        <p>Enter your email and a new password</p>
+        <div id="alert" class="alert"></div>
+        <div class="form-group">
+          <label>Email Address</label>
+          <input type="email" id="resetEmail" placeholder="you@govassist.in" />
+        </div>
+        <div class="form-group">
+          <label>New Password</label>
+          <input type="password" id="resetPassword" placeholder="Enter new password" />
+        </div>
+        <button class="btn" id="resetBtn" onclick="doResetPassword()">
+          Reset Password
+        </button>
+        <div style="text-align: center; margin-top: 16px;">
+          <a href="#" onclick="location.reload()" style="color: var(--muted); font-size: 0.9rem; text-decoration: none;">← Back to Sign In</a>
+        </div>
+      `;
+    }
+
+    async function doResetPassword() {
+      const email = document.getElementById('resetEmail').value.trim();
+      const password = document.getElementById('resetPassword').value.trim();
+      if (!email || !password) { showAlert('Please enter email and new password.'); return; }
+
+      const btn = document.getElementById('resetBtn');
+      btn.innerHTML = '<span class="spinner"></span> Resetting...';
+      btn.disabled = true;
+
+      try {
+        const fd = new FormData();
+        fd.append('email', email);
+        fd.append('new_password', password);
+        const res = await fetch(`${API}/api/users/reset-password`, { method: 'POST', body: fd });
+        if (!res.ok) { const d = await res.json(); throw new Error(d.detail || 'Reset failed'); }
+        showAlert('Password reset successful! Redirecting to complaint portal...', 'info');
+        setTimeout(() => window.location = 'complaint.html', 2000);
+      } catch (err) {
+        showAlert(err.message);
+        btn.innerHTML = 'Reset Password';
+        btn.disabled = false;
+      }
+    }
   </script>
 </body>
 </html>
