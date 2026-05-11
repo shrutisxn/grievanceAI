@@ -28,7 +28,9 @@
       background-image:
         radial-gradient(ellipse at 20% 50%, rgba(59,110,245,0.15) 0%, transparent 60%),
         radial-gradient(ellipse at 80% 20%, rgba(0,212,255,0.1) 0%, transparent 50%);
-      overflow: hidden;
+      overflow-x: hidden;
+      overflow-y: auto;
+      padding: 40px 0;
     }
     /* Animated background orbs */
     .orb { position: fixed; border-radius: 50%; filter: blur(80px); opacity: 0.15; animation: float 8s ease-in-out infinite; }

@@ -42,6 +42,7 @@ class Complaint(Base):
     # Media
     image_url = Column(String, nullable=True)
     video_url = Column(String, nullable=True)
+    audio_url = Column(String, nullable=True)
 
     # Location
     latitude = Column(Float, nullable=True)
@@ -56,6 +57,8 @@ class Complaint(Base):
     ai_reasoning = Column(Text, nullable=True)
     assigned_officer = Column(String, nullable=True)
     ai_confidence = Column(Integer, nullable=True)
+    estimated_resolution = Column(String, nullable=True)
+    semantic_intent = Column(String, nullable=True)
 
     # Relations
     user_id = Column(Integer, ForeignKey("users.id"), nullable=True)

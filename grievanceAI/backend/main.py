@@ -170,10 +170,12 @@ async def submit_complaint(
     user_id: Optional[int] = Form(None),
     image: Optional[UploadFile] = File(None),
     video: Optional[UploadFile] = File(None),
+    audio: Optional[UploadFile] = File(None),
     db: Session = Depends(database.get_db),
 ):
     image_path = None
     video_path = None
+    audio_path = None
 
     if image and image.filename:
         ts = datetime.now().strftime("%Y%m%d%H%M%S")
@@ -189,7 +191,50 @@ async def submit_complaint(
         with open(video_path, "wb") as buf:
             shutil.copyfileobj(video.file, buf)
 
-    analysis = ai_service.analyze_complaint(description, image_path)
+    if audio and audio.filename:
+        ts = datetime.now().strftime("%Y%m%d%H%M%S")
+        fname = f"aud_{ts}_{audio.filename}"
+        audio_path = os.path.join(UPLOAD_DIR, fname)
+        with open(audio_path, "wb") as buf:
+            shutil.copyfileobj(audio.file, buf)
+
+    # 1. AI Analysis First (to understand intent & multilingual content)
+    valid_departments = [{"name": d.name, "officer": d.assigned_officer} for d in db.query(models.Department).all()]
+    analysis = ai_service.analyze_complaint(description, image_path, video_path, audio_path, valid_departments)
+    
+    # Check for FAKE complaint
+    if analysis.get("is_fake"):
+        return {
+            "message": "Fake complaint detected. Please ensure your text matches your uploaded image.",
+            "is_fake": True,
+            "analysis": analysis
+        }
+        
+    # Check for INCOMPLETE complaint (Follow-up needed)
+    if analysis.get("follow_up"):
+        return {
+            "message": "Additional information required.",
+            "follow_up": analysis.get("follow_up"),
+            "analysis": analysis
+        }
+
+    new_intent = analysis.get("semantic_intent", "").lower().strip()
+
+    # 2. Advanced Semantic Duplicate Check
+    # Check if this user already has a complaint with the SAME INTENT or SAME DESCRIPTION
+    user_complaints = db.query(models.Complaint).filter(models.Complaint.user_id == user_id).all()
+    for c in user_complaints:
+        # Check direct description (normalized)
+        if c.description.lower().replace(" ","") == description.lower().replace(" ",""):
+            return { "message": "This complaint has already been registered.", "tracking_id": c.tracking_id, "analysis": analysis }
+        
+        # Check semantic intent
+        if new_intent and c.semantic_intent and c.semantic_intent.lower().strip() == new_intent:
+            return { "message": "This complaint has already been registered.", "tracking_id": c.tracking_id, "analysis": analysis }
+
+    # 3. Proceed with Registration
+    est_map = {"Critical": "1 Day", "High": "3 Days", "Medium": "7 Days", "Low": "14 Days"}
+    est_res = est_map.get(analysis.get("priority"), "7 Days")
 
     # Match department from DB
     dept_name = analysis.get("department", "")
@@ -212,6 +257,7 @@ async def submit_complaint(
         description=description,
         image_url=image_path,
         video_url=video_path,
+        audio_url=audio_path,
         latitude=latitude,
         longitude=longitude,
         location_address=location_address,
@@ -222,6 +268,8 @@ async def submit_complaint(
         ai_reasoning=analysis.get("reasoning"),
         assigned_officer=analysis.get("assigned_officer"),
         ai_confidence=analysis.get("confidence"),
+        estimated_resolution=est_res,
+        semantic_intent=analysis.get("semantic_intent"),
         user_id=user_id,
         department_id=dept.id if dept else None,
         status="Submitted",
@@ -235,6 +283,7 @@ async def submit_complaint(
         "tracking_id": tracking_id,
         "complaint_id": complaint.id,
         "analysis": analysis,
+        "estimated_resolution": est_res
     }
 
 
@@ -264,9 +313,11 @@ def get_complaints(
             "ai_reasoning": c.ai_reasoning,
             "assigned_officer": c.assigned_officer,
             "ai_confidence": c.ai_confidence,
+            "estimated_resolution": c.estimated_resolution,
             "status": c.status,
             "image_url": c.image_url,
             "video_url": c.video_url,
+            "audio_url": c.audio_url,
             "latitude": c.latitude,
             "longitude": c.longitude,
             "location_address": c.location_address,
@@ -294,6 +345,7 @@ def track_complaint(tracking_id: str, db: Session = Depends(database.get_db)):
         "is_fake": c.is_fake,
         "ai_reasoning": c.ai_reasoning,
         "ai_confidence": c.ai_confidence,
+        "estimated_resolution": c.estimated_resolution,
         "latitude": c.latitude,
         "longitude": c.longitude,
         "location_address": c.location_address,

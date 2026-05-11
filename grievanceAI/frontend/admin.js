@@ -322,6 +322,7 @@ function showDetail(id) {
       <div class="detail-row"><span class="key">Priority</span><span class="val"><span class="badge ${c.priority?.toLowerCase()}">${c.priority||'—'}</span></span></div>
       <div class="detail-row"><span class="key">Department</span><span class="val">${c.department_name||'—'}</span></div>
       <div class="detail-row"><span class="key">Assigned Officer</span><span class="val">${c.assigned_officer||'—'}</span></div>
+      <div class="detail-row"><span class="key">Est. Resolution</span><span class="val" style="color:var(--cyan);font-weight:700">Within ${c.estimated_resolution || '—'}</span></div>
       <div class="detail-row"><span class="key">AI Confidence</span><span class="val">${c.ai_confidence||'—'}%</span></div>
       <div class="detail-row"><span class="key">Fake Flag</span><span class="val">${c.is_fake ? '⚠ Potentially Fake' : '✓ Authentic'}</span></div>
     </div>

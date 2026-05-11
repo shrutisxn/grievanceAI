@@ -42,7 +42,8 @@ h2{font-size:1.5rem;font-weight:700;margin-bottom:6px}
 .upload-zone p{font-size:.85rem;color:var(--muted)}
 .upload-zone span{font-size:.78rem;color:var(--muted)}
 .file-preview{display:flex;align-items:center;gap:10px;padding:10px;background:rgba(59,110,245,.08);border:1px solid rgba(59,110,245,.2);border-radius:10px;margin-top:10px}
-.file-preview img,.file-preview video{width:60px;height:50px;border-radius:8px;object-fit:cover}
+.file-preview img,.file-preview video,.file-preview audio{width:60px;height:50px;border-radius:8px;object-fit:cover}
+.file-preview audio{width:200px;height:40px;margin-right:10px}
 .file-preview .fname{flex:1;font-size:.82rem;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .file-preview .rm{background:transparent;border:none;color:var(--muted);cursor:pointer;font-size:18px;padding:0 4px}
 .result-card{background:rgba(16,185,129,.08);border:1px solid rgba(16,185,129,.25);border-radius:16px;padding:24px}
@@ -126,6 +127,14 @@ h2{font-size:1.5rem;font-weight:700;margin-bottom:6px}
         <span>MP4, MOV, AVI • Max 50MB</span>
       </div>
       <div id="vidPreview"></div>
+
+      <div class="upload-zone" style="margin-top:14px" id="audZone">
+        <input type="file" accept="audio/*" id="audFile" onchange="previewFile('aud')">
+        <div class="up-icon">🎙️</div>
+        <p>Upload Audio</p>
+        <span>MP3, WAV, M4A • Max 10MB</span>
+      </div>
+      <div id="audPreview"></div>
     </div>
 
     <button class="btn btn-primary" id="submitBtn" onclick="submitComplaint()">
@@ -182,20 +191,22 @@ function captureLocation() {
 
 // FILE PREVIEW
 function previewFile(type) {
-  const file = document.getElementById(type === 'img' ? 'imgFile' : 'vidFile').files[0];
-  const container = document.getElementById(type === 'img' ? 'imgPreview' : 'vidPreview');
+  const idMap = { 'img': 'imgFile', 'vid': 'vidFile', 'aud': 'audFile' };
+  const file = document.getElementById(idMap[type]).files[0];
+  const container = document.getElementById(type + 'Preview');
   if (!file) { container.innerHTML = ''; return; }
   const url = URL.createObjectURL(file);
-  const media = type === 'img'
-    ? `<img src="${url}" alt="preview">`
-    : `<video controls><source src="${url}"></video>`;
+  let media = '';
+  if (type === 'img') media = `<img src="${url}" alt="preview">`;
+  else if (type === 'vid') media = `<video controls><source src="${url}"></video>`;
+  else media = `<audio controls><source src="${url}"></audio>`;
   container.innerHTML = `<div class="file-preview">${media}<span class="fname">${file.name}</span><button class="rm" onclick="clearFile('${type}')">×</button></div>`;
 }
 
 function clearFile(type) {
-  const id = type === 'img' ? 'imgFile' : 'vidFile';
-  document.getElementById(id).value = '';
-  document.getElementById(type === 'img' ? 'imgPreview' : 'vidPreview').innerHTML = '';
+  const idMap = { 'img': 'imgFile', 'vid': 'vidFile', 'aud': 'audFile' };
+  document.getElementById(idMap[type]).value = '';
+  document.getElementById(type + 'Preview').innerHTML = '';
 }
 
 // SUBMIT
@@ -220,12 +231,41 @@ async function submitComplaint() {
     if (user?.id) fd.append('user_id', user.id);
     const img = document.getElementById('imgFile').files[0];
     const vid = document.getElementById('vidFile').files[0];
+    const aud = document.getElementById('audFile').files[0];
     if (img) fd.append('image', img);
     if (vid) fd.append('video', vid);
+    if (aud) fd.append('audio', aud);
 
     const r = await fetch(`${API}/api/complaints`, { method: 'POST', body: fd });
     if (!r.ok) throw new Error('Server error');
     const data = await r.json();
+    
+    // Reset button
+    btn.innerHTML = 'Register Complaint →';
+    btn.disabled = false;
+
+    if (data.is_fake) {
+      showAlert('submitAlert', '⚠️ ' + data.message, 'error');
+      return;
+    }
+
+    if (data.follow_up) {
+      const q = data.follow_up;
+      const resp = prompt(q + "\n\nPlease provide more details:");
+      if (resp) {
+        document.getElementById('description').value += " (Update: " + resp + ")";
+        submitComplaint(); // Re-submit with new info
+      }
+      return;
+    }
+
+    if (data.message === "This complaint has already been registered.") {
+      showAlert('submitAlert', 'Your complaint has already been registered. Track it using Ticket ID: ' + data.tracking_id, 'success');
+      document.getElementById('description').value = '';
+      clearFile('img'); clearFile('vid'); clearFile('aud');
+      return;
+    }
+
     const a = data.analysis;
 
     document.getElementById('resultSection').innerHTML = `
@@ -239,6 +279,7 @@ async function submitComplaint() {
         <div class="result-row"><span class="rkey">Department</span><span class="rval">${a.department}</span></div>
         <div class="result-row"><span class="rkey">Assigned Officer</span><span class="rval">${a.assigned_officer}</span></div>
         <div class="result-row"><span class="rkey">AI Confidence</span><span class="rval">${a.confidence}%</span></div>
+        <div class="result-row"><span class="rkey">Est. Resolution</span><span class="rval" style="color:var(--cyan)">Within ${data.estimated_resolution}</span></div>
         <div class="result-row"><span class="rkey">Reasoning</span><span class="rval" style="max-width:280px;text-align:right;font-weight:400;color:var(--muted)">${a.reasoning}</span></div>
         <button onclick="document.getElementById('trackId').value='${data.tracking_id}';showTab('track');trackComplaint()" style="margin-top:16px;padding:10px 20px;background:rgba(0,212,255,.1);border:1px solid rgba(0,212,255,.2);color:var(--cyan);border-radius:10px;font-family:'Inter',sans-serif;font-size:.85rem;font-weight:600;cursor:pointer;width:100%">
           🔍 Track this complaint →
@@ -246,7 +287,7 @@ async function submitComplaint() {
       </div>`;
     document.getElementById('resultSection').style.display = 'block';
     document.getElementById('description').value = '';
-    clearFile('img'); clearFile('vid');
+    clearFile('img'); clearFile('vid'); clearFile('aud');
     document.getElementById('resultSection').scrollIntoView({ behavior: 'smooth' });
   } catch (e) {
     showAlert('submitAlert', 'Error submitting complaint. Is the backend running?', 'error');
@@ -277,6 +318,7 @@ async function trackComplaint() {
         <div class="result-row"><span class="rkey">Your Complaint</span><span class="rval" style="max-width:320px;text-align:right;font-weight:400">${c.description}</span></div>
         <div class="result-row"><span class="rkey">Department</span><span class="rval">${c.department_name || '—'}</span></div>
         <div class="result-row"><span class="rkey">Assigned Officer</span><span class="rval">${c.assigned_officer || '—'}</span></div>
+        <div class="result-row"><span class="rkey">Est. Resolution</span><span class="rval" style="color:var(--cyan);font-weight:700">Within ${c.estimated_resolution || '—'}</span></div>
         <div class="result-row"><span class="rkey">Priority</span><span class="rval"><span class="badge ${c.priority?.toLowerCase()}">${c.priority || '—'}</span></span></div>
         <div class="result-row"><span class="rkey">AI Confidence</span><span class="rval">${c.ai_confidence || '—'}%</span></div>
         <div class="result-row"><span class="rkey">Submitted On</span><span class="rval" style="font-weight:400;color:var(--muted)">${c.created_at ? new Date(c.created_at).toLocaleString('en-IN') : '—'}</span></div>
